@@ -3,39 +3,28 @@
 Plataforma para organizar, preparar e agendar vídeos para TikTok, Instagram e YouTube.
 
 ## Estado atual
-Primeira interface de demonstração preparada para Cloudflare Pages.
+A interface está publicada no Cloudflare Pages e usa uma API Pages Functions com Cloudflare D1 para guardar os metadados dos rascunhos.
 
-- Painel responsivo com identidade visual própria.
-- Seleção local de vídeos e validação demonstrativa de formato/tamanho.
-- Seleção de redes sociais.
-- Validação de agendamento de 1 minuto a 7 dias.
-- Rascunhos mantidos apenas em memória durante a sessão.
+- Os rascunhos são persistidos no D1 e recarregados ao abrir a página.
+- A separação atual é feita por um identificador aleatório guardado no navegador. Isto é uma etapa beta, não substitui autenticação: não use para dados confidenciais nem como multiusuário seguro.
+- O vídeo permanece no computador; apenas nome, título, legenda, plataformas e data são guardados. O upload real de mídia ainda não existe.
+- Não há OAuth nem publicação automática nas redes sociais.
 
-## Ainda não implementado
-Login, banco de dados, upload remoto, OAuth, publicação automática, agendamento persistente, Worker/Cron e exclusão de dados. Nenhum vídeo é enviado e nenhuma rede social é acessada nesta versão.
+## Configuração obrigatória do Cloudflare D1
+1. No Cloudflare Dashboard, abra **Workers & Pages → D1 SQL Database** e crie um banco chamado `upitq-db`.
+2. Abra o banco, vá em **Console** e execute todo o SQL de `migrations/0001_create_posts.sql`.
+3. Abra **Workers & Pages → Overview → upitq → Settings → Functions → D1 database bindings**.
+4. Adicione um binding com **Variable name** `DB` e selecione o banco `upitq-db`.
+5. Salve e faça um novo deploy (ou aguarde o deploy automático após este commit).
 
-## Deploy no Cloudflare Pages
-1. Conecte este repositório ao Cloudflare Pages.
-2. Framework preset: None.
-3. Build command: deixe vazio.
-4. Build output directory: `/` (raiz do repositório).
-5. Salve e faça o deploy.
+Sem o binding D1, a API retorna erro 503 e os rascunhos não serão guardados.
 
 ## Arquivos
 - `index.html`: interface.
-- `styles.css`: visual e responsividade.
-- `app.js`: interações locais.
-
-## Segurança
-Nunca coloque tokens, segredos OAuth, chaves privadas ou credenciais de serviço no frontend. Integrações devem ser executadas no backend com autenticação e autorização no servidor.
+- `styles.css`: visual.
+- `app.js`: interação e chamadas à API.
+- `functions/api/posts.js`: API para listar e salvar rascunhos.
+- `migrations/0001_create_posts.sql`: estrutura do D1.
 
 ## Próximas etapas
-1. Implantar e validar interface no Pages.
-2. Configurar autenticação.
-3. Modelar dados e regras de acesso por usuário.
-4. Implementar armazenamento seguro de vídeos.
-5. Implementar OAuth por plataforma.
-6. Implementar publicação, agendamento, retentativas, idempotência e logs.
-7. Testar com contas de teste antes do lançamento.
-
-Limites gratuitos e custos de armazenamento/tráfego de vídeo devem ser verificados antes do lançamento.
+Autenticação real e autorização no servidor, upload de vídeos para R2, integrações OAuth, publicação e agendamento confiáveis via Worker/Cron.
