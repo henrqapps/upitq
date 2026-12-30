@@ -209,6 +209,7 @@ form.addEventListener("submit", async e => {
         file_name: selectedFile.name,
         networks,
         caption: caption.value,
+        privacy_status: $("privacyStatus").value,
         scheduled_at: mode === "schedule" ? new Date(scheduleValue).toISOString() : null
       })
     });
