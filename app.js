@@ -153,26 +153,50 @@ function renderList(targetId, emptyId, items) {
     const icon = document.createElement("div");
     icon.className = "record-icon";
     icon.textContent = "▶";
+
     const info = document.createElement("div");
     info.className = "record-info";
     const title = document.createElement("b");
-    title.textContent = post.title || post.file_name;
-    const meta = document.createElement("small");
-    const networks = (post.networks || []).join(", ");
-    meta.textContent = post.file_name + (networks ? " · " + networks : "") +
-      (post.scheduled_at ? " · " + new Date(post.scheduled_at).toLocaleString("pt-BR") : "");
-    info.append(title, meta);
-    const status = document.createElement("span");
-    status.className = "record-status";
-    status.textContent = statusText(post);
-    row.append(icon, info, status);
+    title.className = "record-title";
+    title.textContent = post.title || post.file_name || "Vídeo sem título";
+
+    const details = document.createElement("div");
+    details.className = "record-details";
+    const date = document.createElement("span");
+    date.textContent = post.scheduled_at
+      ? "Agendado para " + new Date(post.scheduled_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+      : "Adicionado em " + new Date(post.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    const platforms = document.createElement("span");
+    platforms.className = "record-platforms";
+    (post.networks || []).forEach(network => {
+      const chip = document.createElement("span");
+      chip.className = "platform-chip";
+      chip.textContent = network === "youtube" ? "YouTube" : network === "instagram" ? "Instagram" : network === "tiktok" ? "TikTok" : network;
+      platforms.append(chip);
+    });
+    details.append(date, platforms);
+
+    const filename = document.createElement("small");
+    filename.className = "record-filename";
+    filename.textContent = post.file_name || "";
+    info.append(title, details, filename);
+
     if (post.youtube_video_id) {
       const link = document.createElement("a");
       link.href = "https://www.youtube.com/watch?v=" + encodeURIComponent(post.youtube_video_id);
-      link.target = "_blank"; link.rel = "noopener noreferrer";
-      link.className = "record-link"; link.textContent = "Abrir no YouTube ↗";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "record-link";
+      link.textContent = "Abrir no YouTube ↗";
       info.append(link);
     }
+
+    const status = document.createElement("span");
+    status.className = "record-status";
+    status.textContent = statusText(post);
+    if (post.status === "uploaded") status.classList.add("is-success");
+    if (post.status === "failed") status.classList.add("is-error");
+    row.append(icon, info, status);
     target.append(row);
   });
 }
