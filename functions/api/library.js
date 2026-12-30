@@ -10,7 +10,7 @@ export async function onRequestGet({ request, env }) {
   const user = await getSession(request, env);
   if (!user) return json({ error: "Faça login para continuar." }, 401);
   const { results } = await env.DB.prepare(
-    "SELECT id, title, file_name, networks_json, caption, scheduled_at, status, created_at " +
+    "SELECT id, title, file_name, networks_json, caption, privacy_status, scheduled_at, status, created_at " +
     "FROM upitq_posts WHERE google_sub = ? ORDER BY created_at DESC LIMIT 200"
   ).bind(user.sub).all();
   return json(results.map(post => ({
@@ -32,13 +32,14 @@ export async function onRequestPost({ request, env }) {
     ? body.networks.filter(value => ["youtube", "instagram", "tiktok"].includes(value))
     : [];
   const scheduledAt = body.scheduled_at ? String(body.scheduled_at).slice(0, 40) : null;
+  const privacyStatus = ["public", "unlisted", "private"].includes(body.privacy_status) ? body.privacy_status : "private";
   if (!title || !fileName || !networks.length) return json({ error: "Preencha título, arquivo e pelo menos uma rede." }, 400);
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO upitq_posts (id, google_sub, title, file_name, networks_json, caption, scheduled_at, status) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, 'draft')"
-  ).bind(id, user.sub, title, fileName, JSON.stringify(networks), caption, scheduledAt).run();
+    "INSERT INTO upitq_posts (id, google_sub, title, file_name, networks_json, caption, privacy_status, scheduled_at, status) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft')"
+  ).bind(id, user.sub, title, fileName, JSON.stringify(networks), caption, privacyStatus, scheduledAt).run();
 
   return json({ success: true, id }, 201);
 }
