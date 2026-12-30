@@ -60,6 +60,48 @@ function startGoogleLogin() {
   google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential });
   google.accounts.id.prompt();
 }
+
+let youtubeAccessToken = null;
+let youtubeTokenClient = null;
+
+function updateYouTubeStatus(connected) {
+  const status = $("youtubeStatus");
+  if (!status) return;
+  status.textContent = connected ? "YouTube autorizado nesta sessão" : "Canal ainda não conectado";
+  status.classList.toggle("connected", connected);
+  $("connectYouTubeButton").textContent = connected ? "Reconectar YouTube" : "Conectar YouTube";
+}
+
+function connectYouTube() {
+  if (!currentUser) {
+    notify("Entre primeiro com sua conta Google.");
+    startGoogleLogin();
+    return;
+  }
+  if (!window.google?.accounts?.oauth2) {
+    notify("A autorização Google ainda está carregando. Tente novamente.");
+    return;
+  }
+  if (!youtubeTokenClient) {
+    youtubeTokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: "https://www.googleapis.com/auth/youtube.upload",
+      include_granted_scopes: true,
+      callback: tokenResponse => {
+        if (tokenResponse.error || !tokenResponse.access_token) {
+          notify("Não foi possível autorizar o YouTube: " + (tokenResponse.error_description || tokenResponse.error || "tente novamente."));
+          return;
+        }
+        youtubeAccessToken = tokenResponse.access_token;
+        updateYouTubeStatus(true);
+        notify("YouTube conectado nesta sessão! A autorização está pronta para o próximo passo.");
+      },
+      error_callback: error => notify("Falha na autorização Google: " + (error.type || "erro desconhecido"))
+    });
+  }
+  youtubeTokenClient.requestAccessToken({ prompt: "" });
+}
+$("connectYouTubeButton")?.addEventListener("click", connectYouTube);
 $("authButton").addEventListener("click", async () => {
   if (!currentUser) { startGoogleLogin(); return; }
   try {
