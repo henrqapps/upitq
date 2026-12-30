@@ -1,30 +1,24 @@
 # UpItQ
 
-Plataforma para organizar, preparar e agendar vídeos para TikTok, Instagram e YouTube.
+Plataforma para organizar vídeos para redes sociais.
 
-## Estado atual
-A interface está publicada no Cloudflare Pages e usa uma API Pages Functions com Cloudflare D1 para guardar os metadados dos rascunhos.
+## Arquitetura atual
+- Cloudflare Pages: hospedagem do frontend.
+- Supabase Auth: login Google.
+- Supabase Postgres: metadados dos rascunhos.
+- Supabase Storage: arquivos de vídeo privados.
 
-- Os rascunhos são persistidos no D1 e recarregados ao abrir a página.
-- A separação atual é feita por um identificador aleatório guardado no navegador. Isto é uma etapa beta, não substitui autenticação: não use para dados confidenciais nem como multiusuário seguro.
-- O vídeo permanece no computador; apenas nome, título, legenda, plataformas e data são guardados. O upload real de mídia ainda não existe.
-- Não há OAuth nem publicação automática nas redes sociais.
+## Configuração Supabase
+1. O projeto deve ter o provedor Google habilitado em Authentication → Sign In / Providers.
+2. Em Authentication → URL Configuration, Site URL deve ser `https://upitq.pages.dev` e Redirect URLs deve incluir `https://upitq.pages.dev/**`.
+3. O bucket privado `upitq-videos` deve existir. Configure o limite do bucket para 50 MB e tipos de vídeo permitidos.
+4. Execute o SQL completo de `migrations/0002_supabase_posts_and_storage.sql` no SQL Editor.
+5. O frontend usa a URL do projeto e a chave publishable, que é pública por definição. Nunca inclua a secret/service_role key no navegador ou no GitHub.
 
-## Configuração obrigatória do Cloudflare D1
-1. No Cloudflare Dashboard, abra **Workers & Pages → D1 SQL Database** e crie um banco chamado `upitq-db`.
-2. Abra o banco, vá em **Console** e execute todo o SQL de `migrations/0001_create_posts.sql`.
-3. Abra **Workers & Pages → Overview → upitq → Settings → Functions → D1 database bindings**.
-4. Adicione um binding com **Variable name** `DB` e selecione o banco `upitq-db`.
-5. Salve e faça um novo deploy (ou aguarde o deploy automático após este commit).
-
-Sem o binding D1, a API retorna erro 503 e os rascunhos não serão guardados.
-
-## Arquivos
-- `index.html`: interface.
-- `styles.css`: visual.
-- `app.js`: interação e chamadas à API.
-- `functions/api/posts.js`: API para listar e salvar rascunhos.
-- `migrations/0001_create_posts.sql`: estrutura do D1.
-
-## Próximas etapas
-Autenticação real e autorização no servidor, upload de vídeos para R2, integrações OAuth, publicação e agendamento confiáveis via Worker/Cron.
+## Estado e limitações
+- Login Google e gravação de posts são implementados no frontend com Supabase JS.
+- Os vídeos são enviados ao bucket privado e cada usuário só pode acessar sua própria pasta via RLS.
+- O limite de 50 MB por vídeo é intencional para respeitar a configuração gratuita atual.
+- A migração dos registros antigos do D1 ainda precisa ser feita; os dados antigos continuam preservados no Cloudflare D1.
+- Não há publicação automática real no YouTube, Instagram ou TikTok. A data salva é metadado de agendamento, não um job que publica sozinho.
+- Plano gratuito tem limites de armazenamento, transferência e uso. Não há garantia de operação ilimitada sem custos.
