@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, title TEXT NOT NULL, file TEXT NOT NULL, networks TEXT NOT NULL, caption TEXT NOT NULL DEFAULT '', schedule TEXT, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+CREATE INDEX IF NOT EXISTS idx_posts_client_created ON posts(client_id, created_at DESC);
