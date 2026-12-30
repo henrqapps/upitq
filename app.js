@@ -146,7 +146,45 @@ form.addEventListener("submit", async e => {
   e.preventDefault();
   if (!currentUser) { notify("Entre com Google para continuar."); startGoogleLogin(); return; }
   if (!selectedFile) { notify("Selecione um vídeo antes de continuar."); return; }
-  notify("A autenticação e o histórico já usam Cloudflare. O envio de vídeos está sendo migrado e ainda não foi ativado; nenhum arquivo será enviado ao Supabase.");
+
+  const title = $("postTitle").value.trim();
+  const networks = [...document.querySelectorAll('input[name="network"]:checked')].map(input => input.value);
+  const mode = document.querySelector('input[name="publishMode"]:checked')?.value || "now";
+  const scheduleValue = $("scheduleAt").value;
+  if (!title) { notify("Informe um título para o vídeo."); return; }
+  if (!networks.length) { notify("Escolha pelo menos uma rede social."); return; }
+  if (mode === "schedule" && !scheduleValue) { notify("Escolha a data e o horário do agendamento."); return; }
+
+  const submitButton = form.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  try {
+    const response = await fetch("/api/library", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title,
+        file_name: selectedFile.name,
+        networks,
+        caption: caption.value,
+        scheduled_at: mode === "schedule" ? new Date(scheduleValue).toISOString() : null
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Não foi possível salvar no histórico.");
+    await loadPosts();
+    form.reset();
+    selectedFile = null;
+    fileName.textContent = "";
+    $("captionCount").textContent = "0";
+    $("scheduleWrap").hidden = true;
+    notify("Salvo no histórico! O arquivo de vídeo ainda não foi enviado.");
+    goTo("history");
+  } catch (error) {
+    notify(error.message || "Falha ao salvar no histórico.");
+  } finally {
+    submitButton.disabled = false;
+  }
 });
 
 function goTo(id) {
