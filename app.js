@@ -1,18 +1,163 @@
-const SUPABASE_URL='https://mvyweuclvzpugquoeyww.supabase.co';const SUPABASE_KEY='sb_publishable_iSo1F_fCr0VyJwQZQleS-Q_CGvLXQSf';const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-const $=id=>document.getElementById(id);const form=$('postForm'),videoInput=$('videoInput'),dropZone=$('dropZone'),fileName=$('fileName'),caption=$('caption'),toast=$('toast');let currentUser=null,selectedFile=null,posts=[],toastTimer=0,loadVersion=0;
-function notify(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),4200)}
-function updateAuth(){const user=currentUser;if(user){$('authButton').textContent='Sair';$('profileName').textContent=user.user_metadata?.full_name||user.email||'Minha conta';$('profileEmail').textContent=user.email||'Conectado';$('profileAvatar').textContent=(user.email||'U').slice(0,1).toUpperCase();$('saveHint').textContent='Sua conta está conectada.'}else{$('authButton').textContent='Entrar com Google';$('profileName').textContent='Visitante';$('profileEmail').textContent='Faça login para começar';$('profileAvatar').textContent='U';$('saveHint').textContent='Entre na sua conta para salvar.'}}
-async function login(){const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin}});if(error)notify('Falha no login: '+error.message)}
-$('authButton').addEventListener('click',async()=>{if(!currentUser){await login();return}const {error}=await db.auth.signOut();if(error)notify(error.message)});
-function statusText(post){return post.scheduled_at?'Agendado':'Pronto para publicar'}
-function renderList(targetId,emptyId,items){const target=$(targetId);target.innerHTML='';$(emptyId).hidden=items.length>0;items.forEach(post=>{const row=document.createElement('div');row.className='record';const icon=document.createElement('div');icon.className='record-icon';icon.textContent='▶';const info=document.createElement('div');info.className='record-info';const title=document.createElement('b');title.textContent=post.title||post.file_name;const meta=document.createElement('small');const networks=(post.networks||[]).join(', ');meta.textContent=post.file_name+(networks?' · '+networks:'')+(post.scheduled_at?' · '+new Date(post.scheduled_at).toLocaleString('pt-BR'):'');info.append(title,meta);const status=document.createElement('span');status.className='record-status';status.textContent=statusText(post);row.append(icon,info,status);target.append(row)})}
-function renderPosts(){const scheduled=posts.filter(p=>p.scheduled_at&&new Date(p.scheduled_at)>new Date());const ready=posts.filter(p=>!p.scheduled_at);$('statPrepared').textContent=posts.length;$('statScheduled').textContent=scheduled.length;$('statReady').textContent=ready.length;$('historyCount').textContent=posts.length+' '+(posts.length===1?'item':'itens');renderList('historyList','historyEmpty',posts);renderList('scheduleList','scheduleEmpty',scheduled)}
-async function loadPosts(){const version=++loadVersion;if(!currentUser){posts=[];renderPosts();return}const userId=currentUser.id;const {data,error}=await db.from('posts').select('id,user_id,title,file_name,storage_path,networks,caption,scheduled_at,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(200);if(version!==loadVersion)return;if(error){notify('Não foi possível carregar seu histórico: '+error.message);return}posts=data||[];renderPosts()}
-async function initSession(){const {data,error}=await db.auth.getSession();if(error)notify('Erro ao verificar sessão: '+error.message);currentUser=data.session?.user||null;updateAuth();await loadPosts()}
-db.auth.onAuthStateChange((event,session)=>{currentUser=session?.user||null;updateAuth();if(event==='SIGNED_OUT'){posts=[];renderPosts();return}if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){queueMicrotask(()=>loadPosts())}});
-function chooseFile(file){if(!file)return;if(!file.type.startsWith('video/')){notify('Escolha um arquivo de vídeo válido.');return}if(file.size>50*1024*1024){notify('O limite atual é 50 MB por vídeo.');return}selectedFile=file;fileName.textContent=file.name}
-videoInput.addEventListener('change',()=>chooseFile(videoInput.files[0]));['dragenter','dragover'].forEach(type=>dropZone.addEventListener(type,e=>{e.preventDefault();dropZone.classList.add('dragover')}));['dragleave','drop'].forEach(type=>dropZone.addEventListener(type,e=>{e.preventDefault();dropZone.classList.remove('dragover')}));dropZone.addEventListener('drop',e=>chooseFile(e.dataTransfer.files[0]));caption.addEventListener('input',()=>$('captionCount').textContent=caption.value.length);
-document.querySelectorAll('input[name="publishMode"]').forEach(r=>r.addEventListener('change',()=>{$('scheduleWrap').hidden=r.value!=='schedule'||!r.checked;if(r.checked)$('scheduleAt').required=r.value==='schedule'}));
-form.addEventListener('submit',async e=>{e.preventDefault();if(!currentUser){notify('Entre com Google para salvar sua publicação.');await login();return}if(!selectedFile){notify('Selecione um vídeo antes de continuar.');return}const networks=[...document.querySelectorAll('input[name="network"]:checked')].map(x=>x.value);if(!networks.length){notify('Selecione pelo menos uma rede social.');return}const mode=document.querySelector('input[name="publishMode"]:checked').value;const schedule=$('scheduleAt').value;if(mode==='schedule'&&!schedule){notify('Escolha a data e o horário do agendamento.');return}if(mode==='schedule'){const when=new Date(schedule),now=new Date();if(Number.isNaN(when.getTime())||when.getTime()<now.getTime()+60000){notify('Escolha um horário pelo menos 1 minuto no futuro.');return}if(when.getTime()>now.getTime()+7*24*60*60*1000){notify('O agendamento pode ser feito em até 7 dias.');return}}const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Salvando…';let path=null;try{const safeName=selectedFile.name.replace(/[^a-zA-Z0-9._-]/g,'_');path=currentUser.id+'/'+crypto.randomUUID()+'-'+safeName;const {error:uploadError}=await db.storage.from('upitq-videos').upload(path,selectedFile,{contentType:selectedFile.type,upsert:false});if(uploadError)throw uploadError;const payload={user_id:currentUser.id,title:$('postTitle').value.trim()||selectedFile.name,file_name:selectedFile.name,storage_path:path,networks,caption:caption.value,scheduled_at:mode==='schedule'?new Date(schedule).toISOString():null};const {error:insertError}=await db.from('posts').insert(payload);if(insertError)throw insertError;await loadPosts();form.reset();selectedFile=null;fileName.textContent='';$('captionCount').textContent='0';$('scheduleWrap').hidden=true;notify(mode==='schedule'?'Agendamento salvo com sucesso.':'Vídeo salvo e pronto para publicar.');$('history').scrollIntoView({behavior:'smooth',block:'start'})}catch(error){notify('Não foi possível salvar: '+(error.message||'verifique sua conexão.'));if(path){const {data:existing}=await db.from('posts').select('id').eq('storage_path',path).maybeSingle();if(!existing)await db.storage.from('upitq-videos').remove([path])}}finally{button.disabled=false;button.textContent='Salvar publicação →'}});
-function goTo(id){$(id).scrollIntoView({behavior:'smooth',block:'start'});document.querySelectorAll('.nav-item').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));$('crumbTitle').textContent=({dashboard:'Visão geral',publish:'Nova publicação',schedule:'Agendamentos',history:'Histórico'})[id]||'Workspace';$('sidebar').classList.remove('open')}
-document.querySelectorAll('.nav-item').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();goTo(a.getAttribute('href').slice(1))}));$('newPostTop').addEventListener('click',()=>goTo('publish'));$('menuButton').addEventListener('click',()=>$('sidebar').classList.toggle('open'));initSession();
+const GOOGLE_CLIENT_ID = "959852347103-vu8baandomqobvkgoervp0v07fi0t7ef.apps.googleusercontent.com";
+const $ = id => document.getElementById(id);
+const form = $("postForm"), videoInput = $("videoInput"), dropZone = $("dropZone");
+const fileName = $("fileName"), caption = $("caption"), toast = $("toast");
+let currentUser = null, selectedFile = null, posts = [], toastTimer = 0, loadVersion = 0;
+
+function notify(message) {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 4200);
+}
+function updateAuth() {
+  if (currentUser) {
+    $("authButton").textContent = "Sair";
+    $("profileName").textContent = currentUser.name || currentUser.email || "Minha conta";
+    $("profileEmail").textContent = currentUser.email || "Conectado";
+    $("profileAvatar").textContent = (currentUser.email || "U").slice(0, 1).toUpperCase();
+    $("saveHint").textContent = "Sua conta Google está conectada.";
+  } else {
+    $("authButton").textContent = "Entrar com Google";
+    $("profileName").textContent = "Visitante";
+    $("profileEmail").textContent = "Faça login para começar";
+    $("profileAvatar").textContent = "U";
+    $("saveHint").textContent = "Entre na sua conta para continuar.";
+  }
+}
+async function checkSession() {
+  try {
+    const response = await fetch("/api/auth/me", { credentials: "same-origin" });
+    const data = await response.json();
+    currentUser = data.user || null;
+  } catch { currentUser = null; }
+  updateAuth();
+  await loadPosts();
+}
+async function handleGoogleCredential(response) {
+  try {
+    const result = await fetch("/api/auth/google", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential: response.credential })
+    });
+    const data = await result.json();
+    if (!result.ok) throw new Error(data.error || "Não foi possível entrar.");
+    currentUser = data.user;
+    updateAuth();
+    await loadPosts();
+    notify("Login realizado com sucesso!");
+  } catch (error) {
+    notify(error.message || "Falha no login Google.");
+  }
+}
+function startGoogleLogin() {
+  if (!window.google?.accounts?.id) {
+    notify("O login Google ainda está carregando. Tente novamente em instantes.");
+    return;
+  }
+  google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential });
+  google.accounts.id.prompt();
+}
+$("authButton").addEventListener("click", async () => {
+  if (!currentUser) { startGoogleLogin(); return; }
+  try {
+    const response = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    if (!response.ok) throw new Error("Não foi possível encerrar a sessão.");
+    currentUser = null;
+    posts = [];
+    updateAuth();
+    renderPosts();
+    notify("Você saiu da sua conta.");
+  } catch (error) { notify(error.message); }
+});
+
+function statusText(post) { return post.scheduled_at ? "Agendado" : "Preparado"; }
+function renderList(targetId, emptyId, items) {
+  const target = $(targetId);
+  target.innerHTML = "";
+  $(emptyId).hidden = items.length > 0;
+  items.forEach(post => {
+    const row = document.createElement("div");
+    row.className = "record";
+    const icon = document.createElement("div");
+    icon.className = "record-icon";
+    icon.textContent = "▶";
+    const info = document.createElement("div");
+    info.className = "record-info";
+    const title = document.createElement("b");
+    title.textContent = post.title || post.file_name;
+    const meta = document.createElement("small");
+    const networks = (post.networks || []).join(", ");
+    meta.textContent = post.file_name + (networks ? " · " + networks : "") +
+      (post.scheduled_at ? " · " + new Date(post.scheduled_at).toLocaleString("pt-BR") : "");
+    info.append(title, meta);
+    const status = document.createElement("span");
+    status.className = "record-status";
+    status.textContent = statusText(post);
+    row.append(icon, info, status);
+    target.append(row);
+  });
+}
+function renderPosts() {
+  const scheduled = posts.filter(p => p.scheduled_at && new Date(p.scheduled_at) > new Date());
+  const ready = posts.filter(p => !p.scheduled_at);
+  $("statPrepared").textContent = posts.length;
+  $("statScheduled").textContent = scheduled.length;
+  $("statReady").textContent = ready.length;
+  $("historyCount").textContent = posts.length + " " + (posts.length === 1 ? "item" : "itens");
+  renderList("historyList", "historyEmpty", posts);
+  renderList("scheduleList", "scheduleEmpty", scheduled);
+}
+async function loadPosts() {
+  const version = ++loadVersion;
+  if (!currentUser) { posts = []; renderPosts(); return; }
+  try {
+    const response = await fetch("/api/library", { credentials: "same-origin" });
+    const data = await response.json();
+    if (version !== loadVersion) return;
+    if (!response.ok) throw new Error(data.error || "Falha ao carregar histórico.");
+    posts = data || [];
+    renderPosts();
+  } catch (error) { notify("Não foi possível carregar o histórico: " + error.message); }
+}
+
+function chooseFile(file) {
+  if (!file) return;
+  if (!file.type.startsWith("video/")) { notify("Escolha um arquivo de vídeo válido."); return; }
+  selectedFile = file;
+  fileName.textContent = file.name;
+}
+videoInput.addEventListener("change", () => chooseFile(videoInput.files[0]));
+["dragenter", "dragover"].forEach(type => dropZone.addEventListener(type, e => {
+  e.preventDefault(); dropZone.classList.add("dragover");
+}));
+["dragleave", "drop"].forEach(type => dropZone.addEventListener(type, e => {
+  e.preventDefault(); dropZone.classList.remove("dragover");
+}));
+dropZone.addEventListener("drop", e => chooseFile(e.dataTransfer.files[0]));
+caption.addEventListener("input", () => $("captionCount").textContent = caption.value.length);
+document.querySelectorAll('input[name="publishMode"]').forEach(r => r.addEventListener("change", () => {
+  $("scheduleWrap").hidden = r.value !== "schedule" || !r.checked;
+  if (r.checked) $("scheduleAt").required = r.value === "schedule";
+}));
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!currentUser) { notify("Entre com Google para continuar."); startGoogleLogin(); return; }
+  if (!selectedFile) { notify("Selecione um vídeo antes de continuar."); return; }
+  notify("A autenticação e o histórico já usam Cloudflare. O envio de vídeos está sendo migrado e ainda não foi ativado; nenhum arquivo será enviado ao Supabase.");
+});
+
+function goTo(id) {
+  $(id).scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelectorAll(".nav-item").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + id));
+  $("crumbTitle").textContent = ({ dashboard: "Visão geral", publish: "Nova publicação", schedule: "Agendamentos", history: "Histórico" })[id] || "Workspace";
+  $("sidebar").classList.remove("open");
+}
+document.querySelectorAll(".nav-item").forEach(a => a.addEventListener("click", e => {
+  e.preventDefault(); goTo(a.getAttribute("href").slice(1));
+}));
+$("newPostTop").addEventListener("click", () => goTo("publish"));
+$("menuButton").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+checkSession();
