@@ -128,7 +128,7 @@ $("authButton").addEventListener("click", async () => {
 function requestYouTubeToken() {
   if (youtubeAccessToken && Date.now() < youtubeTokenExpiresAt) return Promise.resolve(youtubeAccessToken);
   if (!window.google?.accounts?.oauth2) return Promise.reject(new Error("A autorização Google ainda está carregando. Atualize a página e tente novamente."));
-  if (!youtubeTokenClient) connectYouTube();
+  if (!youtubeTokenClient) return Promise.reject(new Error("Clique em Conectar YouTube antes de enviar o vídeo."));
   return new Promise((resolve, reject) => {
     youtubeTokenWaiter = { resolve, reject };
     try { youtubeTokenClient.requestAccessToken({ prompt: "" }); }
