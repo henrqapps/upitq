@@ -2,23 +2,30 @@
 
 Plataforma para organizar vídeos para redes sociais.
 
-## Arquitetura atual
-- Cloudflare Pages: hospedagem do frontend.
-- Supabase Auth: login Google.
-- Supabase Postgres: metadados dos rascunhos.
-- Supabase Storage: arquivos de vídeo privados.
+## Arquitetura em migração (não destrutiva)
+- Cloudflare Pages: frontend.
+- Cloudflare D1: banco principal planejado para usuários e metadados.
+- Google Identity Services / OAuth: autenticação planejada.
+- YouTube Data API: upload direto do navegador para o YouTube e agendamento nativo.
+- O envio do arquivo de vídeo não deve passar pelo corpo de uma requisição do Worker; o navegador fará o upload resumable diretamente ao endpoint do YouTube.
 
-## Configuração Supabase
-1. O projeto deve ter o provedor Google habilitado em Authentication → Sign In / Providers.
-2. Em Authentication → URL Configuration, Site URL deve ser `https://upitq.pages.dev` e Redirect URLs deve incluir `https://upitq.pages.dev/**`.
-3. O bucket privado `upitq-videos` deve existir. Configure o limite do bucket para 50 MB e tipos de vídeo permitidos.
-4. Execute o SQL completo de `migrations/0002_supabase_posts_and_storage.sql` no SQL Editor.
-5. O frontend usa a URL do projeto e a chave publishable, que é pública por definição. Nunca inclua a secret/service_role key no navegador ou no GitHub.
+## Migração segura
+1. O schema aditivo `migrations/0002_cloudflare_core.sql` cria `upitq_users` e `upitq_posts` sem alterar a tabela legada `posts`.
+2. A tabela legada `posts` (D1) deve permanecer intacta até validar a importação e o vínculo de propriedade.
+3. Os registros do Supabase devem ser exportados e importados para D1 após mapear cada `user_id` para a identidade Google correspondente. Não apagar o projeto Supabase nem o bucket antes da validação.
+4. A autenticação e o CRUD do frontend só devem mudar para D1 depois de configurar e validar o Google Client ID e o binding D1 `DB` no Cloudflare Pages.
+5. Os vídeos que já estão no bucket Supabase não serão apagados nesta fase. O novo fluxo de vídeos vai direto do navegador ao YouTube.
 
-## Estado e limitações
-- Login Google e gravação de posts são implementados no frontend com Supabase JS.
-- Os vídeos são enviados ao bucket privado e cada usuário só pode acessar sua própria pasta via RLS.
-- O limite de 50 MB por vídeo é intencional para respeitar a configuração gratuita atual.
-- A migração dos registros antigos do D1 ainda precisa ser feita; os dados antigos continuam preservados no Cloudflare D1.
-- Não há publicação automática real no YouTube, Instagram ou TikTok. A data salva é metadado de agendamento, não um job que publica sozinho.
-- Plano gratuito tem limites de armazenamento, transferência e uso. Não há garantia de operação ilimitada sem custos.
+## Limites e custos
+- A arquitetura deve permanecer no plano gratuito, sem adicionar cartão ou habilitar faturamento.
+- Cloudflare Workers Free tem limites de requisições/CPU e D1 tem limites diários; verificar uso antes de ampliar a operação.
+- O limite de corpo de requisição de Workers Free é 100 MB. Por isso, arquivos de 300 MB NÃO devem ser enviados através do Worker. Upload direto/resumable do navegador para o YouTube evita esse limite.
+- Não usar R2 como requisito, pois a conta do usuário não deve cadastrar cartão.
+
+## Estado atual
+- O frontend publicado ainda usa Supabase Auth, Postgres e Storage.
+- O endpoint `functions/api/posts.js` legado usa a tabela D1 `posts` e o header antigo `X-UpItQ-Client`; não tratar esse mecanismo antigo como autenticação segura.
+- O schema Cloudflare novo foi adicionado de forma não destrutiva, mas ainda precisa ser aplicado no D1 e integrado ao frontend.
+- Nenhuma migração de dados foi executada ainda. Supabase e D1 antigos permanecem como fontes preservadas.
+- Não há publicação automática real implementada ainda. O upload direto e o agendamento do YouTube ainda precisam de OAuth, implementação e teste.
+- Nunca incluir Google Client Secret, Supabase service_role key ou tokens privados no navegador, no GitHub ou em arquivos versionados.
